@@ -16,7 +16,9 @@ function Order() {
 
   const onCancel = async () => {
     if (!(await ask(`${t("orders.cancel")}?`))) return;
-    cancel(id).unwrap().catch((e) => addToast({ title: errorMessage(e), color: "danger" }));
+    cancel(id)
+      .unwrap()
+      .catch((e) => addToast({ title: errorMessage(e), color: "danger" }));
   };
 
   return (
@@ -24,11 +26,18 @@ function Order() {
       {modal}
       <OrderView
         order={order}
-        actions={order.status === "new" && (
-          <Button size='sm' color='danger' variant='light' isLoading={cancelling.isLoading} onPress={onCancel}>
-            {t("orders.cancel")}
-          </Button>
-        )}
+        actions={
+          order.status === "new" && (
+            <Button
+              size='sm'
+              color='danger'
+              variant='light'
+              isLoading={cancelling.isLoading}
+              onPress={onCancel}>
+              {t("orders.cancel")}
+            </Button>
+          )
+        }
       />
     </Page>
   );

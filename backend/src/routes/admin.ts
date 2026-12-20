@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRole } from "../auth";
 import { one, query, transaction } from "../db";
 import { asyncHandler, HttpError, idParam, parse } from "../http";
+import { orderStatusEmailHtml, sendMail } from "../mail";
 import { bookSchema, saveBook } from "../services/books";
 import { loadOrder } from "./shop";
 
@@ -99,7 +100,13 @@ adminRouter.patch("/orders/:id", asyncHandler(async (req, res) => {
     );
     if (!rows.length) throw new HttpError(409, "ORDER_NOT_CHANGEABLE", "Отменённый заказ изменить нельзя");
   }
-  res.json(await loadOrder(id));
+  const order = await loadOrder(id);
+  sendMail(
+    order.email,
+    `Заказ № ${order.order_id}: статус изменён`,
+    orderStatusEmailHtml(order.first_name, order.order_id, order.status),
+  ).catch((e) => console.error("[mail]", e));
+  res.json(order);
 }));
 
 // --- пользователи ---

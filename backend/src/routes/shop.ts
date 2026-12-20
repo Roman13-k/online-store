@@ -30,6 +30,22 @@ shopRouter.put("/cart/items/:bookId", buyer, asyncHandler(async (req, res) => {
       [bookId, req.user!.id],
     );
   } else {
+    const book = await one<{ title: string; stock: number }>(
+      "SELECT title, stock FROM books WHERE book_id = $1",
+      [bookId],
+    );
+    if (!book) throw new HttpError(404, "NOT_FOUND", "Книга не найдена");
+    const current = await one<{ quantity: number }>(
+      `SELECT ci.quantity
+         FROM cart_items ci
+         JOIN carts c ON c.cart_id = ci.cart_id
+        WHERE c.user_id = $1 AND ci.book_id = $2`,
+      [req.user!.id, bookId],
+    );
+    // Сверх остатка количество только уменьшают: покупатель может поправить уже набранную корзину
+    if (quantity > book.stock && quantity > (current?.quantity ?? 0)) {
+      throw new HttpError(409, "OUT_OF_STOCK", book.title);
+    }
     await query(
       `INSERT INTO cart_items (cart_id, book_id, quantity)
        SELECT cart_id, $1, $2 FROM carts WHERE user_id = $3

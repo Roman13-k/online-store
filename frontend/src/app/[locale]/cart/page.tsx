@@ -33,17 +33,33 @@ function Cart() {
     );
   }
 
-  const change = (bookId: number, quantity: number) =>
-    setItem({ bookId, quantity }).unwrap().catch((e) => addToast({ title: errorMessage(e), color: "danger" }));
+  const stockText = (books: string) => t("outOfStock", { books });
+
+  const change = (bookId: number, quantity: number) => {
+    const item = items.find((i) => i.book_id === bookId);
+    if (item && quantity > item.quantity && quantity > item.stock) {
+      addToast({ title: stockText(item.title), color: "danger" });
+      return;
+    }
+    setItem({ bookId, quantity }).unwrap().catch((e) => {
+      const text = errorCode(e) === "OUT_OF_STOCK" ? stockText(errorMessage(e)) : errorMessage(e);
+      addToast({ title: text, color: "danger" });
+    });
+  };
 
   const checkout = async () => {
+    const short = items.filter((i) => i.quantity > i.stock);
+    if (short.length) {
+      addToast({ title: stockText(short.map((i) => i.title).join("; ")), color: "danger" });
+      return;
+    }
     if (!preview || !(await ask(t("confirm", { total: `${preview.total.toFixed(2)} ${preview.currency}` })))) return;
     try {
       const order = await place(currency.code).unwrap();
       addToast({ title: t("placed", { id: order.order_id }), color: "success" });
       router.push(`/orders/${order.order_id}`);
     } catch (e) {
-      const text = errorCode(e) === "OUT_OF_STOCK" ? t("outOfStock", { books: errorMessage(e) }) : errorMessage(e);
+      const text = errorCode(e) === "OUT_OF_STOCK" ? stockText(errorMessage(e)) : errorMessage(e);
       addToast({ title: text, color: "danger" });
     }
   };
@@ -75,15 +91,20 @@ function Cart() {
                 </TableCell>
                 <TableCell>{currency.format(i.price_byn)}</TableCell>
                 <TableCell>
-                  <div className='flex items-center gap-2'>
-                    <Button isIconOnly size='sm' variant='flat' aria-label='-' onPress={() => change(i.book_id, i.quantity - 1)}>
-                      <Minus size={14} />
-                    </Button>
-                    <span className='w-6 text-center'>{i.quantity}</span>
-                    <Button isIconOnly size='sm' variant='flat' aria-label='+' isDisabled={i.quantity >= i.stock}
-                      onPress={() => change(i.book_id, i.quantity + 1)}>
-                      <Plus size={14} />
-                    </Button>
+                  <div className='flex flex-col items-start gap-1'>
+                    <div className='flex items-center gap-2'>
+                      <Button isIconOnly size='sm' variant='flat' aria-label='-' onPress={() => change(i.book_id, i.quantity - 1)}>
+                        <Minus size={14} />
+                      </Button>
+                      <span className='w-6 text-center'>{i.quantity}</span>
+                      <Button isIconOnly size='sm' variant='flat' aria-label='+' isDisabled={i.quantity >= i.stock}
+                        onPress={() => change(i.book_id, i.quantity + 1)}>
+                        <Plus size={14} />
+                      </Button>
+                    </div>
+                    {i.quantity > i.stock && (
+                      <span className='text-xs text-red'>{stockText(i.title)}</span>
+                    )}
                   </div>
                 </TableCell>
                 <TableCell>{currency.format(i.sum_byn)}</TableCell>

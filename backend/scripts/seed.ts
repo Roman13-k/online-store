@@ -48,7 +48,16 @@ async function main() {
       `INSERT INTO books (isbn, title, publisher_id, publish_year, pages, price, stock, annotation, cover_url, created_at)
        SELECT $1, $2, publisher_id, $4, $5, $6, $7, $8, $9, now() - random() * interval '90 days'
          FROM publishers WHERE name = $3
-       ON CONFLICT (isbn) DO UPDATE SET title = EXCLUDED.title RETURNING book_id`,
+       ON CONFLICT (isbn) DO UPDATE SET
+         title = EXCLUDED.title,
+         publisher_id = EXCLUDED.publisher_id,
+         publish_year = EXCLUDED.publish_year,
+         pages = EXCLUDED.pages,
+         price = EXCLUDED.price,
+         stock = EXCLUDED.stock,
+         annotation = EXCLUDED.annotation,
+         cover_url = EXCLUDED.cover_url
+       RETURNING book_id`,
       [isbn, title, pub, year, pages, price, stock, annotation, coverUrl(isbn)],
     );
     const bookId = rows[0].book_id;

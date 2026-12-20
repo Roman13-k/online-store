@@ -18,7 +18,7 @@ export const config = {
     user: process.env.SMTP_USER ?? "",
     pass: process.env.SMTP_PASS ?? "",
   },
-  mailFrom: process.env.MAIL_FROM ?? "ПРОКниги <no-reply@proknigi.by>",
+  mailFrom: process.env.MAIL_FROM ?? "ПРОКниги <romank050607@gmail.com>",
 };
 
 export const ROLE = { buyer: 1, admin: 2 } as const;

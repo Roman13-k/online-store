@@ -4,10 +4,10 @@ import bcrypt from "bcryptjs";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { clearSession, requireRole, roleId, setSession } from "../auth";
-import { config, RoleName } from "../config";
+import { RoleName } from "../config";
 import { one, query } from "../db";
 import { asyncHandler, HttpError, parse } from "../http";
-import { confirmEmailHtml, sendMail } from "../mail";
+import { confirmCodeHtml, sendMail } from "../mail";
 
 export const authRouter = Router();
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
@@ -22,37 +22,65 @@ const registerSchema = z.object({
 });
 
 const sha256 = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
+const makeCode = () => String(crypto.randomInt(100000, 1000000));
 
 authRouter.post("/register", limiter, asyncHandler(async (req, res) => {
   const data = parse(registerSchema, req.body);
   const hash = await bcrypt.hash(data.password, 10);
-  const token = crypto.randomBytes(32).toString("hex");
+  const code = makeCode();
   const user = await one<{ user_id: number }>(
     `INSERT INTO users (role_id, email, password_hash, first_name, last_name, phone, lang,
                         confirm_token_hash, confirm_expires)
      VALUES ($1, lower($2), $3, $4, $5, $6, $7, $8, now() + interval '24 hours')
      RETURNING user_id`,
-    [roleId("buyer"), data.email, hash, data.firstName, data.lastName, data.phone || null, data.lang, sha256(token)],
+    [roleId("buyer"), data.email, hash, data.firstName, data.lastName, data.phone || null, data.lang, sha256(code)],
   );
-  const link = `${config.frontendUrl}/${data.lang}/confirm?token=${token}`;
-  await sendMail(data.email, "Подтверждение регистрации", confirmEmailHtml(data.firstName, link));
-  res.status(201).json({ id: user!.user_id });
+  await sendMail(data.email, "Код подтверждения регистрации", confirmCodeHtml(data.firstName, code));
+  res.status(201).json({ id: user!.user_id, email: data.email.toLowerCase() });
 }));
 
-authRouter.post("/confirm", asyncHandler(async (req, res) => {
-  const { token } = parse(z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }), req.body);
+authRouter.post("/confirm", limiter, asyncHandler(async (req, res) => {
+  const { email, code } = parse(
+    z.object({
+      email: z.email().max(254),
+      code: z.string().regex(/^\d{6}$/, "Код из 6 цифр"),
+    }),
+    req.body,
+  );
   const user = await one<{ user_id: number }>(
     `UPDATE users SET email_confirmed = TRUE, confirm_token_hash = NULL, confirm_expires = NULL
-      WHERE confirm_token_hash = $1 AND confirm_expires > now()
+      WHERE lower(email) = lower($1)
+        AND confirm_token_hash = $2
+        AND confirm_expires > now()
+        AND email_confirmed = FALSE
       RETURNING user_id`,
-    [sha256(token)],
+    [email, sha256(code)],
   );
-  if (!user) throw new HttpError(400, "TOKEN_INVALID", "Ссылка недействительна или устарела");
+  if (!user) throw new HttpError(400, "CODE_INVALID", "Неверный или устаревший код");
   res.json({ confirmed: true });
 }));
 
+authRouter.post("/resend-code", limiter, asyncHandler(async (req, res) => {
+  const { email } = parse(z.object({ email: z.email().max(254) }), req.body);
+  const user = await one<{ user_id: number; first_name: string; email_confirmed: boolean }>(
+    `SELECT user_id, first_name, email_confirmed FROM users
+      WHERE lower(email) = lower($1) AND is_active`,
+    [email],
+  );
+  if (!user) throw new HttpError(404, "NOT_FOUND", "Пользователь не найден");
+  if (user.email_confirmed) throw new HttpError(409, "ALREADY_CONFIRMED", "Почта уже подтверждена");
+
+  const code = makeCode();
+  await query(
+    `UPDATE users SET confirm_token_hash = $1, confirm_expires = now() + interval '24 hours'
+      WHERE user_id = $2`,
+    [sha256(code), user.user_id],
+  );
+  await sendMail(email, "Код подтверждения регистрации", confirmCodeHtml(user.first_name, code));
+  res.json({ ok: true });
+}));
+
 const loginSchema = z.object({ email: z.email(), password: z.string().min(1).max(72) });
-// сравнение с фиктивным хешем выравнивает время ответа для несуществующей почты
 const DUMMY_HASH = bcrypt.hashSync("dummy-password-for-timing", 10);
 
 async function login(email: string, password: string, role: RoleName) {
@@ -66,7 +94,7 @@ async function login(email: string, password: string, role: RoleName) {
   const ok = user && valid && user.role === role;
   if (!ok) throw new HttpError(401, "BAD_CREDENTIALS", "Неверная почта или пароль");
   if (role === "buyer" && !user.email_confirmed) {
-    throw new HttpError(403, "EMAIL_NOT_CONFIRMED", "Подтвердите почту по ссылке из письма");
+    throw new HttpError(403, "EMAIL_NOT_CONFIRMED", "Подтвердите почту кодом из письма");
   }
   return user.user_id as number;
 }

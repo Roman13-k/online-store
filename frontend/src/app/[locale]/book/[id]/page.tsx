@@ -133,7 +133,7 @@ export default function BookPage() {
             </span>
           </div>
           {book.stock > 0 && (
-            <Button radius='sm' size='lg' className='w-fit bg-orange-main text-white' onPress={() => add(book.book_id)}>
+            <Button radius='sm' size='lg' className='w-fit bg-orange-main text-white' onPress={() => add(book.book_id, book.stock, book.title)}>
               {inCart(book.book_id) ? t("book.inCart") : t("book.addToCart")}
             </Button>
           )}

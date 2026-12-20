@@ -145,12 +145,17 @@
     "noAccount": "No account yet?",
     "haveAccount": "Already registered?",
     "badCredentials": "Wrong e-mail or password",
-    "notConfirmed": "Please confirm your e-mail using the link we sent",
+    "notConfirmed": "Confirm your e-mail with the code from the letter",
     "emailTaken": "This e-mail is already registered",
-    "registered": "A confirmation link has been sent to {email}",
+    "registered": "A confirmation code has been sent to {email}",
     "confirmTitle": "E-mail confirmation",
+    "confirmHint": "Enter your e-mail and the six-digit code from the letter",
     "confirmOk": "E-mail confirmed, you can sign in now",
-    "confirmFail": "The link is invalid or expired",
+    "confirmFail": "Invalid or expired code",
+    "code": "Code from e-mail",
+    "codeHint": "6 digits",
+    "submitConfirm": "Confirm",
+    "resendCode": "Resend code",
     "adminLink": "Administrator sign in",
     "buyerLink": "Customer sign in"
   },
@@ -230,7 +235,7 @@
   "footer": {
     "about": "PROKnigi – bookstore web application",
     "text": "Course project in Database Management Systems, BSUIR",
-    "contacts": "Minsk, P. Brovki St., 6 · info@proknigi.by",
+    "contacts": "Minsk, P. Brovki St., 6 · romank050607@gmail.com",
     "rights": "All rights reserved"
   }
 }
